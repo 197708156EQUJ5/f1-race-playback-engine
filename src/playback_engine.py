@@ -7,20 +7,25 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from collections import defaultdict
+import pygame
 
 from timing.lap_end_event import LapEndEvent
+from board_renderer import BoardRenderer
 
-class LeaderBoard:
+class Engine:
     
     def __init__(self, input_dir, speed, season, rnd):
         self.input_dir = Path(input_dir)
         self.speed = speed
         self.race_timeline = defaultdict(LapEndEvent)
         self.lap_total = 0
+        self.lap_count = 0
         self.season = season
         self.rnd = rnd
         self.event_time = 0
-
+        self.object = []
+        self.renderer = BoardRenderer(self.object)
+        
     def parse_data(self):
         file_name = "laps_{}_{:0>2}.json".format(self.season, self.rnd)
         try:
@@ -46,11 +51,68 @@ class LeaderBoard:
         except FileNotFoundError:
             pass
 
+    def update(self):
+        lap_order = {}
+        for driver_id, lee in self.race_timeline.items():
+            lap = lee.get_lap(self.lap_count)
+            if lap is not None:
+                driver = {
+                    "driver_id": driver_id,
+                    "cumulative_time": lap.get_cumulative_time(),
+                    "lap_time": lap.get_lap_time(),
+                }
+                lap_order[driver["driver_id"]] = driver
+
+        lap_order = dict(sorted(lap_order.items(), key=lambda item: item[1]["cumulative_time"]))
+        #self._display_timing_board(previous_lap_order, lap_order)
+        self.object = []
+        y = 2
+        for index, value in enumerate(lap_order.values()):
+            driver_id = value["driver_id"]
+            scene_object = {
+                "type": "text",
+                "position": {"x": 2, "y": y},
+                "text": driver_id,
+                "color": "#ffffff",
+                "fontSize": "small"
+            }
+            self.object.append(scene_object)
+            y += 20
+
+        previous_lap_order = lap_order
+        self.lap_count += 1
+        self.renderer.update(self.object)
+
+
+    def draw(self, surface: pygame.Surface):
+        self.renderer.draw(surface)
+
+#        for index, value in enumerate(lap_order.values()):
+#            driver_id = value["driver_id"]
+#            prev_position = None
+#            if previous_lap_order:
+#                prev_position = list(previous_lap_order.keys()).index(driver_id)
+#            position_changed = "\u25B7  "
+#            if prev_position is not None:
+#                index_change = abs(prev_position - index)
+#                if prev_position > index:
+#                    position_changed = "\u25B2 {}".format(index_change)
+#                elif prev_position < index:
+#                    position_changed = "\u25BC {}".format(index_change)
+#
+#            event_time = value["cumulative_time"]
+#            delay = event_time - self.event_time
+#            self.event_time = event_time
+#            time.sleep(delay / self.speed / 1000)
+#            lap_time = self._millis_to_time(value["lap_time"])
+#            #print("{:0>2} {} {} {}".format(index + 1, position_changed, self._get_code(driver_id), value["cumulative_time"]))
+#            print("{:0>2} {} {} {}".format(index + 1, position_changed, self._get_code(driver_id), lap_time))
+
+
     def lights_out(self):
         lap_count = 0
         previous_lap_order = {}
         while lap_count < self.lap_total:
-            delay_time = 10000000
             lap_order = {}
             print("lap: {}".format(lap_count + 1))
             for driver_id, lee in self.race_timeline.items():
@@ -67,34 +129,6 @@ class LeaderBoard:
             self._display_timing_board(previous_lap_order, lap_order)
             previous_lap_order = lap_order
             lap_count += 1
-
-#    def lights_out(self):
-#        lap_count = 0
-#        while lap_count < len(self.laps):
-#
-#            print()
-#            print("lap #: {}".format(lap_count))
-#            lap_time = self.laps[lap_count].get_lap_time()
-#            current_time = 0
-#            lap_time_in_millis = self._time_in_millis(lap_time)
-#            delay = lap_time_in_millis - current_time
-#            current_time = lap_time_in_millis
-#            #time.sleep((delay / (int(self.speed))) / 1000)
-#
-#            for driver_id in self.laps[lap_count].get_drivers():
-#                driver_timing = self.drivers[driver_id][lap_count]
-#                print("{} {} {}".format(driver_timing.get_position(), self._get_code(driver_id), 
-#                    driver_timing.get_lap_time()))
-#
-#            #for timing in timings:
-#            #    lap_time = timing.get_lap_time()
-#            #    lap_time_in_millis = self._time_in_millis(lap_time)
-#            #    delay = lap_time_in_millis - current_time
-#            #    current_time = lap_time_in_millis
-#            #    time.sleep((delay / (int(self.speed))) / 1000)
-#            #    print("{} {} {}".format(timing.get_position(), self._get_code(timing.get_driver_id()), 
-#            #        lap_time))
-#            lap_count += 1
 
     def _time_in_millis(self, duration_string):
         t = datetime.strptime(duration_string, "%M:%S.%f")
@@ -201,9 +235,9 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    leader_board = LeaderBoard(input_dir=args.input_dir, speed=args.speed, season=args.season, rnd=args.rnd)
-    leader_board.parse_data()
-    #leader_board.start_sequence()
-    leader_board.lights_out()
+    engine = Engine(input_dir=args.input_dir, speed=args.speed, season=args.season, rnd=args.rnd)
+    engine.parse_data()
+    #engine.start_sequence()
+    engine.lights_out()
 
 
