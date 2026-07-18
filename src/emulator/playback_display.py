@@ -11,7 +11,8 @@ warnings.filterwarnings(
 import pygame
 
 from utils.constants import Constants
-from playback_engine import Engine
+from comms.scene_receiver import SceneReceiver
+from ui.board_renderer import BoardRenderer
 
 class App:
 
@@ -27,8 +28,9 @@ class App:
         self.elapsed_time = 0.0
         self.display_time = 0.0
         self.time_accumulator = 0.0
-        self.engine = Engine("laps/", 1, 2010, 7)
-        self.engine.parse_data()
+        self.scene_receiver = SceneReceiver(host="0.0.0", port=8080, base_path="/api", scene_handler=self.handle_scene)
+        self.scene_receiver.start()
+        self.board_renderer = BoardRenderer()
 
     def run(self):
         while self.is_running:
@@ -64,16 +66,20 @@ class App:
 #        elif event.key == pygame.K_UP:
 #            self.board.change_direction(Direction.UP)
 
+
+    def handle_scene(self, endpoint: str, scene: dict[str, object]) -> None:
+        self.board_renderer.update(scene)
+
     def update(self, dt: float):
-        self.engine.update()
+        pass
 
     def draw(self):
         # Fill screen with background 0,0,0
-        self.screen.fill((0, 0, 0))
+        self.screen.fill((50, 50, 50))
 #        self.screen.fill((255, 0, 255))
 
         # Draw UI
-        self.engine.draw(self.screen)
+        self.board_renderer.draw(self.screen)
 
         pygame.display.flip()
 

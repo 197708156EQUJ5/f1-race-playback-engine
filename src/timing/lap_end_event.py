@@ -1,4 +1,4 @@
-from .lap import Lap
+from timing.lap import Lap
 
 class LapEndEvent:
 
