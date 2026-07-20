@@ -9,22 +9,34 @@ class BoardRenderer():
     FONT_PATH = Utils.resource_path(Constants.FONT_PATH)
     
     def __init__(self):
-        self.font = pygame.font.Font(self.FONT_PATH, 18)
-        self.flag = False
+        self.fonts = {
+            "small": pygame.font.Font(self.FONT_PATH, 12),
+            "medium": pygame.font.Font(self.FONT_PATH, 16),
+            "large": pygame.font.Font(self.FONT_PATH, 18)
+        }
         self.scene_objects: list[dict] = []
   
-    def update(self, scene_objects):
+    def update(self, scene_objects) -> None:
+        self.scene_objects.clear()
         self.scene_objects = scene_objects["objects"]
  
-    def draw(self, surface: pygame.Surface):
-        self.flag = False
+    def draw(self, surface: pygame.Surface) -> None:
         for scene_object in self.scene_objects:
             object_type = scene_object["type"]
  
             if object_type == "text":
-                text_surface = self.font.render(scene_object["text"], True, (255, 100, 255))
-                position = scene_object["position"]
-                surface.blit(text_surface, (position["x"], position["y"] + 20))
+                self.draw_text(surface, scene_object)
 
-        text_surface = self.font.render("F1 Race Playback", True, (255, 0, 0))
-        surface.blit(text_surface, (2, 2))
+
+    def draw_text(self, surface: pygame.Surface, scene_object: dict) -> None:
+        print("scene_object: {}".format(scene_object))
+        font_size = scene_object.get("fontSize", "small")
+        font = self.fonts.get(font_size, self.fonts["small"])
+        color = scene_object.get("color", "#ffffff")
+
+        print("scene text: {}".format(scene_object["text"]))
+
+        text_surface = font.render(str(scene_object["text"]), True, color)
+
+        position = scene_object["position"]
+        surface.blit(text_surface, (position["x"], position["y"]))

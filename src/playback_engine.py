@@ -4,12 +4,14 @@ import argparse
 import json
 import sys
 import time
-from datetime import datetime, timedelta
 from pathlib import Path
 from collections import defaultdict
 
-from timing.lap_end_event import LapEndEvent
 from comms.scene_sender import SceneSender
+from timing.lap_end_event import LapEndEvent
+from timing.lap_object import LapObject
+from timing.lap_scene import LapScene
+from utils.utils import Utils
 
 class Engine:
     
@@ -22,7 +24,7 @@ class Engine:
         self.season = season
         self.rnd = rnd
         self.event_time = 0
-        self.object = []
+        self.lap_scene = LapScene()
         self.scene_sender = SceneSender(endpoint_url="http://localhost:8080/api")
 
         
@@ -43,10 +45,11 @@ class Engine:
                         lap_time = timing_json.get("time")
                         driver_id = timing_json.get("driverId")
                         position = timing_json.get("position")
-                        lap_time_in_millis = self._time_in_millis(lap_time)
+                        lap_time_in_millis = Utils.time_in_millis(lap_time)
                         lap_end_event = self.race_timeline[driver_id]
                         lap_end_event.add_lap(lap_number, lap_time_in_millis, position)
                     self.lap_total = int(lap_number)
+            self.lap_scene.set_lap_total(self.lap_total)
 
         except FileNotFoundError:
             pass
@@ -63,69 +66,47 @@ class Engine:
                 if lap is not None:
                     driver = {
                         "driver_id": driver_id,
+                        "position": int(lap.get_position()) - 1,
                         "cumulative_time": lap.get_cumulative_time(),
                         "lap_time": lap.get_lap_time(),
                     }
                     lap_order[driver["driver_id"]] = driver
 
             lap_order = dict(sorted(lap_order.items(), key=lambda item: item[1]["cumulative_time"]))
-            self._display_timing_board(previous_lap_order, lap_order)
+            self._display_timing_board(lap_count, previous_lap_order, lap_order)
             previous_lap_order = lap_order
             lap_count += 1
 
 
-    def _display_timing_board(self, previous_lap_order, lap_order):
-        self.object = []
-        y = 2
-        for index, value in enumerate(lap_order.values()):
+    def _display_timing_board(self, lap_count, previous_lap_order, lap_order):
+        self.lap_scene.set_lap_count(lap_count)
+        self.scene_sender.send("scene", self.lap_scene.to_scene())
+        for event_index, value in enumerate(lap_order.values()):
             driver_id = value["driver_id"]
+            position = value["position"]
+
             prev_position = None
-            if previous_lap_order:
-                prev_position = list(previous_lap_order.keys()).index(driver_id)
-            position_changed = "\u25B7  "
+            if driver_id in previous_lap_order:
+                prev_position = previous_lap_order[driver_id]["position"]
+
+            position_delta = 0
+
             if prev_position is not None:
-                index_change = abs(prev_position - index)
-                if prev_position > index:
-                    position_changed = "\u25B2 {}".format(index_change)
-                elif prev_position < index:
-                    position_changed = "\u25BC {}".format(index_change)
+                position_delta = prev_position - position
 
             event_time = value["cumulative_time"]
             delay = event_time - self.event_time
             self.event_time = event_time
             time.sleep(delay / int(self.speed) / 1000)
-            lap_time = self._millis_to_time(value["lap_time"])
-            driver_code = self._get_code(driver_id)
-            #print("{:0>2} {} {} {}".format(index + 1, position_changed, driver_code, lap_time))
-            driver_id = value["driver_id"]
-            scene_object = {
-                "type": "text",
-                "position": {"x": 0, "y": y},
-                "text": driver_code,
-                "color": "#ffffff",
-                "fontSize": "small"
-            }
-            self.object.append(scene_object)
-            self.scene_sender.send("scene", { "objects": self.object})
-            y += 20
+
+            if event_index == 0:
+                self.lap_scene.clear_position_deltas()
+
+            lap_time = Utils.millis_to_time(value["lap_time"])
+            self.lap_scene.add_lap_object(LapObject(str(position), prev_position, position_delta, driver_id, lap_time))
+            self.scene_sender.send("scene", self.lap_scene.to_scene())
 
 
-    def _time_in_millis(self, duration_string):
-        t = datetime.strptime(duration_string, "%M:%S.%f")
-        delta = timedelta(hours=t.hour, minutes=t.minute, seconds=t.second, microseconds=t.microsecond)
-
-        return int(delta.total_seconds() * 1000)
-
-
-    def _millis_to_time(self, time_millis: int) -> str:
-        hours, remainder = divmod(time_millis, 3_600_000)
-        minutes, remainder = divmod(remainder, 60_000)
-        seconds, millis = divmod(remainder, 1_000)
-
-        if hours > 0:
-            return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{millis:03d}"
-        
-        return f"{minutes:02d}:{seconds:02d}.{millis:03d}"
 
     def start_sequence(self):
         print()
@@ -145,16 +126,6 @@ class Engine:
         time.sleep(1)
         print()
         print("[ ] [ ] [ ] [ ] [ ]")
-
-    def _get_code(self, driver_id):
-        code = ""
-        if "_" in driver_id:
-            idx = driver_id.index("_")
-            code = driver_id[0:1] + "" + driver_id[idx+1:idx+3]
-        else:
-            code = driver_id[0:3]
-
-        return code.upper()
 
 
 if __name__ == "__main__":

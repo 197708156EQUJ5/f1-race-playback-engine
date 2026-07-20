@@ -6,10 +6,16 @@ class Lap:
         self.position = position
         self.cumulative_time = cumulative_time
 
+
     def get_cumulative_time(self):
         return self.cumulative_time
 
+
     def get_lap_time(self):
         return self.lap_time
+
+
+    def get_position(self):
+        return self.position
 
 
